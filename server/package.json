@@ -1,0 +1,26 @@
+{
+  "name": "campus-reuse-hub-server",
+  "version": "1.0.0",
+  "description": "Backend API for Campus Reuse Hub — Node.js + Express + MongoDB",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev":   "nodemon index.js",
+    "seed":  "node seed.js",
+    "test":  "echo \"Tests will be added in Phase 7\" && exit 0"
+  },
+  "keywords": ["campus", "marketplace", "nodejs", "express", "mongodb"],
+  "author": "Campus Reuse Hub",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-validator": "^7.2.0",
+    "mongoose": "^8.5.1",
+    "morgan": "^1.10.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}

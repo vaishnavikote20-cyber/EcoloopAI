@@ -13,7 +13,7 @@ const STATUS_BADGE = {
 };
 
 export default function MyListings() {
-  const { user, loginAsDemo } = useAuth();
+  const { user } = useAuth();
   const [items,         setItems]         = useState([]);
   const [loading,       setLoading]       = useState(true);
   const [deletingId,    setDeletingId]    = useState(null);
@@ -76,9 +76,7 @@ export default function MyListings() {
           </p>
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '24px' }}>
             <Link to="/login" className="btn btn-primary">Sign In</Link>
-            <button onClick={() => loginAsDemo('student')} className="btn btn-secondary">
-              ⚡ Quick Demo Login
-            </button>
+            <Link to="/register" className="btn btn-secondary">Register</Link>
           </div>
         </div>
       </main>

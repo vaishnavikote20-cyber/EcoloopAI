@@ -24,7 +24,7 @@ const DEFAULT_CATEGORY_IMAGES = {
 };
 
 export default function UploadItem() {
-  const { user, loginAsDemo } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -105,9 +105,7 @@ export default function UploadItem() {
           </p>
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '24px' }}>
             <Link to="/login" className="btn btn-primary">Sign In</Link>
-            <button onClick={() => loginAsDemo('student')} className="btn btn-secondary">
-              ⚡ Quick Demo Login
-            </button>
+            <Link to="/register" className="btn btn-secondary">Register</Link>
           </div>
         </div>
       </main>

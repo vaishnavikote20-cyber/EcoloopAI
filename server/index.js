@@ -16,14 +16,15 @@ const express    = require('express');
 const cors       = require('cors');
 const morgan     = require('morgan');
 const connectDB  = require('./config/db');
+const { getFirebaseAdmin } = require('./config/firebaseAdmin');
 
 // ── Route files ────────────────────────────────────────────
 const itemRoutes   = require('./routes/items');
 const userRoutes   = require('./routes/users');
 const reportRoutes = require('./routes/reports');
-
-// ── Connect to MongoDB ─────────────────────────────────────
-connectDB();
+const orderRoutes  = require('./routes/orders');
+const chatRoutes   = require('./routes/chat');
+const adminRoutes  = require('./routes/admin');
 
 // ── Create Express app ─────────────────────────────────────
 const app = express();
@@ -32,9 +33,23 @@ const app = express();
 //  MIDDLEWARE
 // ══════════════════════════════════════
 
-// CORS — allow requests from the React frontend
+// CORS — allow requests from configured frontend origins (supports comma-separated list)
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  origin: (origin, callback) => {
+    const isLocalDevOrigin =
+      process.env.NODE_ENV !== 'production' &&
+      origin &&
+      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+    if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin) || isLocalDevOrigin) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
@@ -60,7 +75,7 @@ if (process.env.NODE_ENV !== 'test') {
 app.get('/api/health', (req, res) => {
   res.json({
     success: true,
-    message: '✅ Campus Reuse Hub API is running!',
+    message: '✅ Ecoloop AI API is running!',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
   });
@@ -70,6 +85,9 @@ app.get('/api/health', (req, res) => {
 app.use('/api/items',   itemRoutes);
 app.use('/api/users',   userRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/orders',  orderRoutes);
+app.use('/api/chat',    chatRoutes);
+app.use('/api/admin',   adminRoutes);
 
 // ══════════════════════════════════════
 //  ERROR HANDLING
@@ -96,19 +114,46 @@ app.use((err, req, res, next) => {
 // ══════════════════════════════════════
 //  START SERVER
 // ══════════════════════════════════════
+
+// ══════════════════════════════════════
+// START SERVER AFTER DATABASE CONNECTION
+// ══════════════════════════════════════
+
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log('');
-  console.log('╔══════════════════════════════════════════╗');
-  console.log('║      Campus Reuse Hub — API Server       ║');
-  console.log('╚══════════════════════════════════════════╝');
-  console.log(`  🌍  Server running at  http://localhost:${PORT}`);
-  console.log(`  🔗  Health check:     http://localhost:${PORT}/api/health`);
-  console.log(`  📦  Items API:        http://localhost:${PORT}/api/items`);
-  console.log(`  👤  Users API:        http://localhost:${PORT}/api/users`);
-  console.log(`  🚩  Reports API:      http://localhost:${PORT}/api/reports`);
-  console.log('');
-});
+const startServer = async () => {
+  try {
+    const dbConnected = await connectDB();
+
+    if (!dbConnected) {
+      console.warn('⚠️  MongoDB Atlas is unreachable. Starting server with local persistent store fallback (server/data/localStore.json).');
+    }
+
+    getFirebaseAdmin();
+
+    app.listen(PORT, () => {
+      console.log('');
+      console.log('==========================================');
+      console.log('           Ecoloop AI — API Server');
+      console.log('==========================================');
+      console.log(`Server running: http://localhost:${PORT}`);
+      console.log(`Health check: http://localhost:${PORT}/api/health`);
+      console.log(`Items API: http://localhost:${PORT}/api/items`);
+      console.log(`Users API: http://localhost:${PORT}/api/users`);
+      console.log(`Orders API: http://localhost:${PORT}/api/orders`);
+      console.log(`Chat API: http://localhost:${PORT}/api/chat`);
+      console.log(`Admin API: http://localhost:${PORT}/api/admin`);
+      console.log(`Reports API: http://localhost:${PORT}/api/reports`);
+      console.log(`Database: ${dbConnected ? 'MongoDB Atlas connected' : 'Local persistent fallback active'}`);
+      console.log('');
+    });
+  } catch (error) {
+    console.error('Server startup failed:', error.message);
+    process.exit(1);
+  }
+};
+
+startServer();
 
 module.exports = app;
+

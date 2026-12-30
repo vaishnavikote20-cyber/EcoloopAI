@@ -17,34 +17,45 @@ function AuthDropdown({ onClose }) {
   const [showPwd, setShowPwd]   = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError]     = useState('');
+  const [resetMsg, setResetMsg]         = useState('');
 
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [showRegPwd, setShowRegPwd]   = useState(false);
   const [regLoading, setRegLoading]   = useState(false);
   const [regError, setRegError]       = useState('');
 
-  const { login, loginAsDemo, register } = useAuth();
+  const { login, register, resetPassword } = useAuth();
   const navigate = useNavigate();
   const update = (f) => (e) => setForm(p => ({ ...p, [f]: e.target.value }));
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setResetMsg('');
     if (!loginEmail || !loginPassword) { setLoginError('Fill in all fields.'); return; }
     setLoginLoading(true);
     try {
-      await login(loginEmail, loginPassword);
+      const res = await login(loginEmail, loginPassword);
       onClose();
-      navigate('/dashboard');
+      navigate(res?.user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setLoginError(err.message || 'Login failed.');
     } finally { setLoginLoading(false); }
   };
 
-  const handleDemo = (role) => {
-    loginAsDemo(role);
-    onClose();
-    navigate(role === 'admin' ? '/admin' : '/dashboard');
+  const handleForgot = async () => {
+    setLoginError('');
+    setResetMsg('');
+    if (!loginEmail.trim()) {
+      setLoginError('Enter your email above first.');
+      return;
+    }
+    try {
+      await resetPassword(loginEmail);
+      setResetMsg('Reset link sent to your email!');
+    } catch (err) {
+      setLoginError(err.message || 'Could not send reset email.');
+    }
   };
 
   const handleRegister = async (e) => {
@@ -97,24 +108,14 @@ function AuthDropdown({ onClose }) {
         {/* ── LOGIN ── */}
         {tab === 'login' && (
           <>
-            {/* Quick demo */}
-            <div style={{ background: '#fefce8', border: '1.5px dashed #f59e0b', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#92400e', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Zap size={12} /> Quick Demo
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={() => handleDemo('student')} style={{ flex: 1, padding: '6px 0', borderRadius: 8, border: 'none', background: '#fbbf24', color: '#0b0f19', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                  As Student
-                </button>
-                <button onClick={() => handleDemo('admin')} style={{ flex: 1, padding: '6px 0', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                  As Admin
-                </button>
-              </div>
-            </div>
-
             {loginError && (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 10px', fontSize: '0.8rem', color: '#dc2626', marginBottom: 10 }}>
                 ⚠️ {loginError}
+              </div>
+            )}
+            {resetMsg && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 10px', fontSize: '0.8rem', color: '#166534', marginBottom: 10 }}>
+                ✅ {resetMsg}
               </div>
             )}
 
@@ -133,6 +134,12 @@ function AuthDropdown({ onClose }) {
                 <button type="button" onClick={() => setShowPwd(!showPwd)}
                   style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex', padding: 0 }}>
                   {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <button type="button" onClick={handleForgot}
+                  style={{ background: 'none', border: 'none', color: 'var(--clr-primary)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>
+                  Forgot password?
                 </button>
               </div>
               <button type="submit" disabled={loginLoading}
@@ -244,9 +251,10 @@ export default function Navbar() {
   };
 
   const navLinks = [
-    { to: '/',        label: 'Home'      },
-    { to: '/browse',  label: 'Browse'    },
-    { to: '/upload',  label: 'Sell / Donate' },
+    { to: '/',         label: 'Home'          },
+    { to: '/browse',   label: 'Browse'        },
+    { to: '/upload',   label: 'Sell / Donate' },
+    { to: '/ask-eco',  label: 'Ask Eco Chat'  },
     ...(user ? [
       { to: '/dashboard',   label: 'Dashboard'   },
       { to: '/my-listings', label: 'My Listings' },
@@ -263,8 +271,8 @@ export default function Navbar() {
           <Link to="/" className="navbar-logo" onClick={() => setMobileOpen(false)}>
             <CollegeLogo size={40} variant={scrolled ? 'default' : 'light'} />
             <div className="navbar-logo-text">
-              <span className="navbar-logo-name">Campus Reuse Hub</span>
-              <span className="navbar-logo-tagline">Reuse • Share • Sustain</span>
+              <span className="navbar-logo-name">Ecoloop AI</span>
+              <span className="navbar-logo-tagline">Reuse. Recycle. Reimagine.</span>
             </div>
           </Link>
 

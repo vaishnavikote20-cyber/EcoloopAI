@@ -1,49 +1,52 @@
 import { useState } from 'react';
-import { Bot, Send, Sparkles } from 'lucide-react';
+import { Bot, Send, Sparkles, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { SAMPLE_ITEMS } from '../data/sampleData';
+import { chatAPI } from '../services/api';
 
 const QUICK_PROMPTS = [
-  'Find nearby items',
-  'Free textbooks & lab coats',
-  'Budget electronics under ₹500',
-  'How does campus reuse help?',
+  'Find available textbooks or notes',
+  'Show free / donated items',
+  'How do selling, donating & exchanging work?',
+  'How does Ecoloop AI help sustainability?',
 ];
 
-export default function ReuseBot({ embedded = false }) {
+export default function ReuseBot({ embedded = false, fullPage = false }) {
   const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
   const [chat, setChat] = useState([
     {
       from: 'bot',
-      text: 'Hi! I am ReuseBot. Tell me what you need on campus (e.g., "calculator", "lab coat", "books") and I will find matching listings!',
+      text: 'Hi! I am Ask Eco Chat, your Ecoloop AI assistant. Ask me to find available campus listings, explain how selling/donating/exchanging works, or share sustainability tips!',
     },
   ]);
   const navigate = useNavigate();
 
-  const handleAsk = (textToAsk) => {
+  const handleAsk = async (textToAsk) => {
     const q = (textToAsk ?? query).trim();
-    if (!q) return;
+    if (!q || loading) return;
 
-    const lower = q.toLowerCase();
-    const matches = SAMPLE_ITEMS.filter(
-      item =>
-        item.title.toLowerCase().includes(lower) ||
-        item.category.toLowerCase().includes(lower) ||
-        (lower.includes('free') && item.price === 0) ||
-        (lower.includes('500') && item.price <= 500)
-    ).slice(0, 2);
-
-    let reply = '';
-    if (lower.includes('help') || lower.includes('reuse')) {
-      reply = 'Reusing 1 textbook or lab coat saves ~2.5 kg of waste and up to 80% of student costs!';
-    } else if (matches.length > 0) {
-      reply = `I found ${matches.length} matching item(s): ${matches.map(m => `${m.title} (${m.price === 0 ? 'Free' : `₹${m.price}`})`).join(', ')}.`;
-    } else {
-      reply = `I couldn't find an exact match for "${q}", but you can browse all campus listings!`;
-    }
-
-    setChat(prev => [...prev, { from: 'user', text: q }, { from: 'bot', text: reply, matches }]);
+    const userMsg = { from: 'user', text: q };
+    const nextHistory = [...chat, userMsg];
+    setChat(nextHistory);
     if (!textToAsk) setQuery('');
+    setLoading(true);
+
+    try {
+      const res = await chatAPI.send(q, chat);
+      const reply = res.data?.data?.reply || 'I could not process that right now. Please try again.';
+      const matches = res.data?.data?.recommendedItems || [];
+      setChat((prev) => [...prev, { from: 'bot', text: reply, matches }]);
+    } catch (err) {
+      setChat((prev) => [
+        ...prev,
+        {
+          from: 'bot',
+          text: err.message || 'Ask Eco Chat is temporarily unavailable. You can browse all live listings on the Browse page.',
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -51,15 +54,15 @@ export default function ReuseBot({ embedded = false }) {
       background: '#141821',
       border: '1px solid #262e3d',
       borderRadius: 16,
-      padding: embedded ? 22 : 18,
+      padding: embedded || fullPage ? 24 : 18,
       display: 'flex',
       flexDirection: 'column',
       gap: 14,
-      height: '100%',
+      height: fullPage ? '540px' : '100%',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{
-          width: 40, height: 40, borderRadius: 12,
+          width: 42, height: 42, borderRadius: 12,
           background: 'rgba(251, 191, 36, 0.16)', color: '#fbbf24',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           border: '1px solid rgba(251, 191, 36, 0.35)',
@@ -67,33 +70,36 @@ export default function ReuseBot({ embedded = false }) {
           <Bot size={22} />
         </div>
         <div>
-          <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-            ReuseBot <Sparkles size={14} color="#fbbf24" />
+          <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '1.08rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+            Ask Eco Chat <Sparkles size={14} color="#fbbf24" />
           </div>
-          <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Your Smart Campus Assistant</div>
+          <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Ecoloop AI Smart Campus Assistant</div>
         </div>
       </div>
 
       {/* Chat messages */}
       <div style={{
-        display: 'flex', flexDirection: 'column', gap: 8,
-        maxHeight: 170, overflowY: 'auto', paddingRight: 4,
+        display: 'flex', flexDirection: 'column', gap: 10,
+        flex: 1, minHeight: fullPage ? 280 : 170, maxHeight: fullPage ? 'none' : 240,
+        overflowY: 'auto', paddingRight: 4,
       }}>
         {chat.map((msg, idx) => (
           <div key={idx} style={{
             alignSelf: msg.from === 'user' ? 'flex-end' : 'flex-start',
             background: msg.from === 'user' ? '#fbbf24' : '#1c222e',
             color: msg.from === 'user' ? '#0b0e14' : '#e2e8f0',
-            padding: '8px 12px',
+            padding: '10px 14px',
             borderRadius: 12,
-            fontSize: '0.84rem',
+            fontSize: '0.86rem',
+            lineHeight: 1.5,
             maxWidth: '88%',
+            whiteSpace: 'pre-line',
             fontWeight: msg.from === 'user' ? 600 : 400,
           }}>
             <div>{msg.text}</div>
             {msg.matches && msg.matches.length > 0 && (
-              <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                {msg.matches.map(m => (
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                {msg.matches.map((m) => (
                   <button
                     key={m._id}
                     onClick={() => navigate(`/items/${m._id}`)}
@@ -102,77 +108,94 @@ export default function ReuseBot({ embedded = false }) {
                       color: '#fbbf24',
                       border: '1px solid rgba(251,191,36,0.4)',
                       borderRadius: 6,
-                      padding: '3px 8px',
-                      fontSize: '0.74rem',
+                      padding: '4px 10px',
+                      fontSize: '0.75rem',
                       cursor: 'pointer',
                       fontWeight: 600,
                     }}
                   >
-                    View {m.title.slice(0, 18)}…
+                    {m.title.slice(0, 24)} ({m.listingType === 'donate' || m.price === 0 ? 'Free' : `₹${m.price}`})
                   </button>
                 ))}
               </div>
             )}
           </div>
         ))}
+        {loading && (
+          <div style={{ alignSelf: 'flex-start', color: '#94a3b8', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> Thinking...
+          </div>
+        )}
       </div>
 
       {/* Quick prompts */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {QUICK_PROMPTS.map(p => (
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {QUICK_PROMPTS.map((prompt) => (
           <button
-            key={p}
+            key={prompt}
             type="button"
-            onClick={() => handleAsk(p)}
+            disabled={loading}
+            onClick={() => handleAsk(prompt)}
             style={{
               background: '#1c222e',
+              border: '1px solid #2e384b',
               color: '#cbd5e1',
-              border: '1px solid #262e3d',
-              borderRadius: 8,
+              borderRadius: 999,
               padding: '5px 10px',
-              fontSize: '0.75rem',
+              fontSize: '0.74rem',
               cursor: 'pointer',
               fontFamily: 'inherit',
             }}
           >
-            {p}
+            {prompt}
           </button>
         ))}
       </div>
 
       {/* Input */}
       <form
-        onSubmit={(e) => { e.preventDefault(); handleAsk(); }}
-        style={{ display: 'flex', gap: 8, marginTop: 'auto' }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleAsk();
+        }}
+        style={{ display: 'flex', gap: 8 }}
       >
         <input
           type="text"
-          placeholder="Type your query..."
           value={query}
-          onChange={e => setQuery(e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Ask about listings, donating, exchanging, or reuse..."
+          disabled={loading}
           style={{
             flex: 1,
-            background: '#0b0e14',
-            border: '1px solid #262e3d',
-            borderRadius: 999,
-            padding: '9px 14px',
+            padding: '10px 14px',
+            borderRadius: 10,
+            border: '1px solid #2e384b',
+            background: '#0e1219',
             color: '#f8fafc',
-            fontSize: '0.85rem',
+            fontSize: '0.88rem',
             outline: 'none',
             fontFamily: 'inherit',
           }}
         />
         <button
           type="submit"
-          aria-label="Send to ReuseBot"
+          disabled={loading || !query.trim()}
           style={{
-            width: 38, height: 38, borderRadius: '50%',
-            background: '#fbbf24', color: '#0b0e14',
-            border: 'none', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: '10px 16px',
+            borderRadius: 10,
+            border: 'none',
+            background: 'linear-gradient(135deg, #fbbf24, #f59e0b)',
+            color: '#0b0e14',
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontFamily: 'inherit',
           }}
         >
-          <Send size={16} />
+          <Send size={15} /> Send
         </button>
       </form>
     </div>

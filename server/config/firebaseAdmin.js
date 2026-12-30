@@ -1,0 +1,57 @@
+
+const { initializeApp, getApps, getApp, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+
+let firebaseApp = null;
+let initAttempted = false;
+
+// Compatibility wrapper for existing backend middleware
+const admin = {
+  get apps() {
+    return getApps();
+  },
+  initializeApp,
+  credential: { cert },
+  auth: () => getAuth(firebaseApp || getApp()),
+};
+
+function getFirebaseAdmin() {
+  if (firebaseApp) return admin;
+
+  if (getApps().length > 0) {
+    firebaseApp = getApp();
+    return admin;
+  }
+
+  if (initAttempted) return null;
+  initAttempted = true;
+
+  try {
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+
+    if (!projectId || !clientEmail || !privateKey ||
+        !privateKey.includes('-----BEGIN PRIVATE KEY-----') ||
+        !privateKey.includes('-----END PRIVATE KEY-----')) {
+      throw new Error('Firebase credentials are missing or invalid.');
+    }
+
+    firebaseApp = initializeApp({
+      credential: cert({
+        projectId,
+        clientEmail,
+        privateKey,
+      }),
+    });
+
+    console.log('✅ Firebase Admin SDK initialized successfully!');
+    return admin;
+
+  } catch (error) {
+    console.error('❌ Firebase initialization failed:', error.message);
+    return null;
+  }
+}
+
+module.exports = { getFirebaseAdmin };

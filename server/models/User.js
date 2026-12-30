@@ -46,6 +46,56 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+
+    // Account status managed by administrators
+    status: {
+      type: String,
+      enum: ['active', 'suspended'],
+      default: 'active',
+    },
+
+    // Mirrors Firebase email verification state
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Optional student metadata
+    firstName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    lastName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    phone: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    usn: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    department: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    semester: {
+      type: String,
+      trim: true,
+      default: '',
+    },
   },
   {
     // Automatically adds createdAt and updatedAt fields

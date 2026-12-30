@@ -1,4 +1,14 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import {
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  sendPasswordResetEmail,
+  sendEmailVerification,
+  updateProfile,
+} from 'firebase/auth';
+import { auth } from '../firebase';
 import { usersAPI } from '../services/api';
 
 const AuthContext = createContext(null);
@@ -11,122 +21,179 @@ export const useAuth = () => {
   return context;
 };
 
+function mapFirebaseError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/email-already-in-use') return 'An account with this email already exists.';
+  if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+  if (code === 'auth/weak-password') return 'Password should be at least 6 characters.';
+  if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+    return 'Invalid email or password.';
+  }
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Please try again later.';
+  return err?.message || 'Authentication failed. Please try again.';
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('campus_reuse_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch (e) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const syncProfile = async (fbUser) => {
+    if (!fbUser) {
+      setUser(null);
       return null;
     }
-  });
 
-  const [loading, setLoading] = useState(false);
+    const baseUser = {
+      uid: fbUser.uid,
+      name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Student',
+      email: fbUser.email || '',
+      emailVerified: fbUser.emailVerified,
+      photoURL: fbUser.photoURL || '',
+      role: 'student',
+      status: 'active',
+    };
 
-  // Sync token to localStorage and update api headers
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem('campus_reuse_user', JSON.stringify(user));
-      localStorage.setItem('campus_reuse_token', user.token || 'demo-student');
-    } else {
-      localStorage.removeItem('campus_reuse_user');
-      localStorage.removeItem('campus_reuse_token');
-    }
-  }, [user]);
-
-  /**
-   * Register a new student account
-   */
-  const register = async ({ name, email, password }) => {
-    setLoading(true);
     try {
-      const uid = 'stu_' + Date.now().toString(36);
-      const role = email.toLowerCase().includes('admin') ? 'admin' : 'student';
-      const sessionPayload = { uid, name, email, role };
-      const token = 'session_' + btoa(JSON.stringify(sessionPayload));
+      const res = await usersAPI.getMe();
+      const dbUser = res.data?.data;
+      if (dbUser) {
+        const merged = {
+          ...baseUser,
+          name: dbUser.name || baseUser.name,
+          firstName: dbUser.firstName || '',
+          lastName: dbUser.lastName || '',
+          phone: dbUser.phone || '',
+          role: dbUser.role || 'student',
+          status: dbUser.status || 'active',
+          usn: dbUser.usn || '',
+          department: dbUser.department || '',
+          semester: dbUser.semester || '',
+          photoURL: dbUser.photoURL || baseUser.photoURL,
+        };
+        setUser(merged);
+        return merged;
+      }
+    } catch (err) {
+      console.warn('MongoDB profile sync warning:', err.message);
+    }
 
-      const newUser = {
-        uid,
-        name,
-        email,
-        role,
-        token,
-      };
+    setUser(baseUser);
+    return baseUser;
+  };
 
-      // Sync with backend API
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       try {
-        localStorage.setItem('campus_reuse_token', token);
-        await usersAPI.register({ name, email });
-      } catch (err) {
-        console.warn('Backend user sync note:', err.message);
+        await syncProfile(fbUser);
+      } finally {
+        setLoading(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const register = async ({
+    name,
+    firstName = '',
+    lastName = '',
+    phone = '',
+    email,
+    password,
+    usn = '',
+    department = '',
+    semester = '',
+  }) => {
+    try {
+      const displayName = (name || `${firstName} ${lastName}`).trim();
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (displayName) {
+        await updateProfile(cred.user, { displayName });
+      }
+      try {
+        await sendEmailVerification(cred.user);
+      } catch (verErr) {
+        console.warn('Verification email note:', verErr.message);
       }
 
-      setUser(newUser);
-      return { success: true, user: newUser };
-    } finally {
-      setLoading(false);
+      try {
+        await usersAPI.register({
+          name: displayName,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          usn: usn.trim().toUpperCase(),
+          department: department.trim(),
+          semester: semester.trim(),
+        });
+      } catch (syncErr) {
+        console.warn('User MongoDB registration note:', syncErr.message);
+      }
+
+      const synced = await syncProfile(cred.user);
+      return { success: true, user: synced };
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
     }
   };
 
-  /**
-   * Log in with college email & password
-   */
-  const login = async (email, password) => {
-    setLoading(true);
+  const claimAdmin = async ({ email, password }) => {
     try {
-      const role = email.toLowerCase().includes('admin') ? 'admin' : 'student';
-      const uid = 'stu_' + email.split('@')[0];
-      const name = email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-      const sessionPayload = { uid, name, email, role };
-      const token = 'session_' + btoa(JSON.stringify(sessionPayload));
-
-      const loggedInUser = {
-        uid,
-        name,
-        email,
-        role,
-        token,
-      };
-
-      localStorage.setItem('campus_reuse_token', token);
-      setUser(loggedInUser);
-      return { success: true, user: loggedInUser };
-    } finally {
-      setLoading(false);
+      let cred;
+      try {
+        cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      } catch (createErr) {
+        if (createErr?.code === 'auth/email-already-in-use') {
+          cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        } else {
+          throw createErr;
+        }
+      }
+      await usersAPI.claimAdmin({ name: 'Campus Administrator' });
+      const synced = await syncProfile(cred.user);
+      return { success: true, user: synced };
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
     }
   };
 
-  /**
-   * Instant 1-Click Demo Login (Perfect for college project presentations)
-   */
-  const loginAsDemo = (role = 'student') => {
-    if (role === 'admin') {
-      const adminUser = {
-        uid: 'dev-admin-001',
-        name: 'Campus Admin',
-        email: 'admin@college.edu',
-        role: 'admin',
-        token: 'demo-admin',
-      };
-      setUser(adminUser);
-      return adminUser;
+  const login = async (email, password) => {
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const synced = await syncProfile(cred.user);
+      return { success: true, user: synced };
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
     }
-
-    const studentUser = {
-      uid: 'dev-user-001',
-      name: 'Rohan Mehta',
-      email: 'rohan@college.edu',
-      role: 'student',
-      token: 'demo-student',
-    };
-    setUser(studentUser);
-    return studentUser;
   };
 
-  /**
-   * Log out
-   */
-  const logout = () => {
+  const resetPassword = async (email) => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return { success: true };
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
+    }
+  };
+
+  const resendVerification = async () => {
+    if (!auth.currentUser) throw new Error('Please sign in first.');
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return { success: true };
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
+    }
+  };
+
+  const refreshUser = async () => {
+    if (!auth.currentUser) return null;
+    await auth.currentUser.reload();
+    return syncProfile(auth.currentUser);
+  };
+
+  const logout = async () => {
+    await signOut(auth);
     setUser(null);
   };
 
@@ -136,9 +203,12 @@ export function AuthProvider({ children }) {
         user,
         loading,
         register,
+        claimAdmin,
         login,
-        loginAsDemo,
         logout,
+        resetPassword,
+        resendVerification,
+        refreshUser,
         isAuthenticated: !!user,
         isAdmin: user?.role === 'admin',
       }}

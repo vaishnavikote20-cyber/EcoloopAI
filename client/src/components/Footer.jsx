@@ -35,17 +35,17 @@ export default function Footer() {
             <Link to="/" className="navbar-logo">
               <CollegeLogo size={40} variant="light" />
               <div className="navbar-logo-text">
-                <span className="navbar-logo-name footer-logo-name">Campus Reuse Hub</span>
-                <span className="navbar-logo-tagline footer-logo-tagline">Reuse • Share • Sustain</span>
+                <span className="navbar-logo-name footer-logo-name">Ecoloop AI</span>
+                <span className="navbar-logo-tagline footer-logo-tagline">Reuse. Recycle. Reimagine.</span>
               </div>
             </Link>
             <p>
-              A college-exclusive marketplace connecting students who have unused
-              items with students who need them. Save money. Reduce waste.
-              Build community.
+              A student-exclusive sustainability marketplace built by Team RageCoders
+              at Guru Nanak Dev Engineering College, Bidar (Dept. of CSE).
+              Save money, reduce waste, and build a circular campus community.
             </p>
             <span className="footer-tagline-badge">
-              <Heart size={13} /> Made for Students, by Students
+              <Heart size={13} /> Team RageCoders • GNDEC Bidar
             </span>
           </div>
 
@@ -66,7 +66,7 @@ export default function Footer() {
 
         {/* Bottom Bar */}
         <div className="footer-bottom">
-          <span>© {year} Campus Reuse Hub. All rights reserved.</span>
+          <span>© {year} Ecoloop AI — Team RageCoders, GNDEC Bidar. All rights reserved.</span>
           <div className="footer-bottom-links">
             <Link to="/privacy" className="footer-link" style={{ fontSize: '0.8rem' }}>Privacy</Link>
             <Link to="/terms"   className="footer-link" style={{ fontSize: '0.8rem' }}>Terms</Link>

@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Mail, Tag, Star, Layers, Clock, Loader2, AlertTriangle, ShieldCheck, Flag, CheckCircle } from 'lucide-react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Mail, Tag, Star, Layers, Clock, Loader2, AlertTriangle, ShieldCheck, Flag, CheckCircle, ShoppingBag } from 'lucide-react';
 import { itemsAPI, reportsAPI } from '../services/api';
+import { SAMPLE_ITEMS } from '../data/sampleData';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 
 const TYPE_BADGE = {
   sell:     { label: 'For Sale',  cls: 'badge-blue'   },
@@ -13,10 +15,16 @@ const TYPE_BADGE = {
 export default function ItemDetail() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { sendPurchaseRequest } = useApp();
+  const navigate = useNavigate();
 
   const [item,          setItem]          = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [error,         setError]         = useState('');
+  const [purchased,     setPurchased]     = useState(false);
+  const [requestNote,   setRequestNote]   = useState('');
+  const [requestError,  setRequestError]  = useState('');
+  const [requesting,    setRequesting]    = useState(false);
 
   // Report Modal State
   const [reportOpen,    setReportOpen]    = useState(false);
@@ -26,14 +34,24 @@ export default function ItemDetail() {
   const [reportSuccess, setReportSuccess] = useState(false);
 
   useEffect(() => {
+    setPurchased(false);
+    setRequestError('');
     const fetchItem = async () => {
       setLoading(true);
       setError('');
       try {
         const res = await itemsAPI.getById(id);
-        setItem(res.data.data);
+        if (res.data?.data) {
+          setItem(res.data.data);
+        } else {
+          const fallback = SAMPLE_ITEMS.find((i) => String(i._id) === String(id));
+          if (fallback) setItem(fallback);
+          else setError('Item not found or has been removed.');
+        }
       } catch (err) {
-        setError('Item not found or has been removed.');
+        const fallback = SAMPLE_ITEMS.find((i) => String(i._id) === String(id));
+        if (fallback) setItem(fallback);
+        else setError(err.message || 'Item not found or has been removed.');
       } finally {
         setLoading(false);
       }
@@ -170,14 +188,75 @@ export default function ItemDetail() {
                 </div>
               </div>
 
-              <a
-                href={`mailto:${item.sellerEmail}?subject=Interested in "${encodeURIComponent(item.title)}" on Campus Reuse Hub&body=Hi ${encodeURIComponent(item.sellerName)},%0D%0A%0D%0AI saw your listing for "${encodeURIComponent(item.title)}" on Campus Reuse Hub.%0D%0AI would like to arrange a campus meetup to complete the transaction.%0D%0A%0D%0AThank you!`}
-                className="btn btn-primary"
-                style={{ width: '100%', justifyContent: 'center' }}
-                id="contact-seller-btn"
-              >
-                <Mail size={16} /> Contact Seller via Email
-              </a>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {user?.uid === item.sellerUID ? (
+                  <Link to="/my-listings" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
+                    Manage Your Listing
+                  </Link>
+                ) : (
+                  <>
+                    <textarea
+                      className="form-textarea"
+                      rows={2}
+                      placeholder="Optional note to seller (e.g., preferred campus meetup spot & time)..."
+                      value={requestNote}
+                      onChange={e => setRequestNote(e.target.value)}
+                      style={{ fontSize: '0.85rem' }}
+                    />
+                    {requestError && (
+                      <div style={{ color: '#dc2626', fontSize: '0.82rem' }}>⚠️ {requestError}</div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                      id="buy-now-btn"
+                      disabled={purchased || requesting || item.status !== 'available'}
+                      onClick={async () => {
+                        if (!user) {
+                          navigate('/login');
+                          return;
+                        }
+                        setRequestError('');
+                        setRequesting(true);
+                        try {
+                          await sendPurchaseRequest(item, requestNote);
+                          setPurchased(true);
+                        } catch (err) {
+                          setRequestError(err.message || 'Could not send request.');
+                        } finally {
+                          setRequesting(false);
+                        }
+                      }}
+                    >
+                      {purchased ? (
+                        <>
+                          <CheckCircle size={16} /> Request Sent to Seller!
+                        </>
+                      ) : requesting ? (
+                        'Sending Request...'
+                      ) : item.status !== 'available' ? (
+                        `Item ${item.status}`
+                      ) : (
+                        <>
+                          <ShoppingBag size={16} /> {isFree ? 'Reserve / Request Item' : 'Buy / Request Item'}
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
+
+                {user && (
+                  <a
+                    href={`mailto:${item.sellerEmail}?subject=Interested in "${encodeURIComponent(item.title)}" on Ecoloop AI&body=Hi ${encodeURIComponent(item.sellerName)},%0D%0A%0D%0AI saw your listing for "${encodeURIComponent(item.title)}" on Ecoloop AI.%0D%0AI would like to arrange a safe campus meetup.%0D%0A%0D%0AThank you!`}
+                    className="btn btn-secondary"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                    id="contact-seller-btn"
+                  >
+                    <Mail size={16} /> Contact Seller via Email
+                  </a>
+                )}
+              </div>
             </div>
 
             {/* Campus Meeting Safety Tip */}

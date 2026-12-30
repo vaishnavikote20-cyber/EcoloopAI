@@ -1,4 +1,12 @@
 const mongoose = require('mongoose');
+const dns = require('dns');
+
+try {
+  // Prevents querySrv ECONNREFUSED on Windows / restrictive local DNS
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+} catch (e) {
+  // Ignore if unsupported
+}
 
 /**
  * connectDB — attempts to connect to MongoDB Atlas.

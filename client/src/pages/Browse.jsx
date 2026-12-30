@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X, Loader2 } from 'lucide-react';
 import ItemCard from '../components/ItemCard';
@@ -29,9 +29,9 @@ export default function Browse() {
   const [items,   setItems]   = useState([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
-  const [useAPI,  setUseAPI]  = useState(true);
+  const [useFallback, setUseFallback] = useState(false);
 
-  // ── Fetch from backend (or fall back to sample data) ───────────────────
+  // ── Fetch live listings from MongoDB backend (with safe fallback) ────────
   useEffect(() => {
     let cancelled = false;
 
@@ -48,15 +48,20 @@ export default function Browse() {
         if (maxPrice)            params.maxPrice    = maxPrice;
 
         const res = await itemsAPI.getAll(params);
+        const liveItems = res.data?.data?.items || [];
         if (!cancelled) {
-          setItems(res.data.data.items);
-          setUseAPI(true);
+          if (liveItems.length > 0 || hasAnyFilter(search, category, condition, type, minPrice, maxPrice)) {
+            setItems(liveItems);
+            setUseFallback(false);
+          } else {
+            setUseFallback(true);
+            setItems([]);
+          }
         }
       } catch (err) {
         if (!cancelled) {
-          console.warn('Backend offline — using sample data:', err.message);
-          setUseAPI(false);
           setItems([]);
+          setUseFallback(true);
           setError('');
         }
       } finally {
@@ -68,21 +73,29 @@ export default function Browse() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [search, category, condition, type, minPrice, maxPrice, sort]);
 
-  // ── Client-side filter for sample data fallback ─────────────────────────
+  const hasAnyFilter = (s, c, cond, t, minP, maxP) =>
+    Boolean(s || c !== 'All' || cond !== 'All' || t !== 'All' || minP || maxP);
+
   const displayItems = useMemo(() => {
-    if (useAPI) return items;
-    return SAMPLE_ITEMS.filter(item => {
-      const catLabel = CATEGORIES.find(c => c.id === category)?.label;
-      if (search    && !item.title.toLowerCase().includes(search.toLowerCase()) &&
-                       !item.description.toLowerCase().includes(search.toLowerCase())) return false;
+    if (!useFallback) return items;
+    const catLabel = CATEGORIES.find(c => c.id === category)?.label;
+    let list = SAMPLE_ITEMS.filter(item => {
+      if (search && !item.title.toLowerCase().includes(search.toLowerCase()) &&
+                    !item.description.toLowerCase().includes(search.toLowerCase()) &&
+                    !item.category.toLowerCase().includes(search.toLowerCase())) return false;
       if (category !== 'All' && item.category !== catLabel) return false;
-      if (condition !== 'All' && item.condition    !== condition) return false;
-      if (type      !== 'All' && item.listingType  !== type)      return false;
-      if (minPrice  && item.price < Number(minPrice)) return false;
-      if (maxPrice  && item.price > Number(maxPrice)) return false;
+      if (condition !== 'All' && item.condition !== condition) return false;
+      if (type !== 'All' && item.listingType !== type) return false;
+      if (minPrice && item.price < Number(minPrice)) return false;
+      if (maxPrice && item.price > Number(maxPrice)) return false;
       return true;
     });
-  }, [useAPI, items, search, category, condition, type, minPrice, maxPrice]);
+    if (sort === 'price-asc') list = [...list].sort((a, b) => a.price - b.price);
+    else if (sort === 'price-desc') list = [...list].sort((a, b) => b.price - a.price);
+    else if (sort === 'oldest') list = [...list].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    else list = [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return list;
+  }, [useFallback, items, search, category, condition, type, minPrice, maxPrice, sort]);
 
   const clearFilters = () => {
     setSearch(''); setCategory('All'); setCondition('All');
@@ -197,11 +210,19 @@ export default function Browse() {
           }
         </p>
 
-        {/* Grid / Loading / Empty states */}
+        {/* Grid / Loading / Error / Empty states */}
         {loading ? (
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px', gap: '12px', color: 'var(--clr-text-muted)' }}>
             <Loader2 size={22} style={{ animation: 'spin 1s linear infinite' }} />
             Loading items…
+          </div>
+        ) : error ? (
+          <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--clr-surface)', borderRadius: 16, border: '1px solid #fecaca' }}>
+            <div style={{ fontSize: '2.5rem', marginBottom: '12px' }}>⚠️</div>
+            <h3 style={{ marginBottom: '8px', color: '#ef4444' }}>Unable to load marketplace items</h3>
+            <p style={{ color: 'var(--clr-text-muted)', maxWidth: 460, margin: '0 auto' }}>
+              {error} — Make sure the Ecoloop AI backend server is running and connected to MongoDB Atlas.
+            </p>
           </div>
         ) : displayItems.length > 0 ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '24px' }}>

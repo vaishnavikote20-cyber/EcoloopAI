@@ -5,7 +5,6 @@ const { getAuth } = require('firebase-admin/auth');
 let firebaseApp = null;
 let initAttempted = false;
 
-// Compatibility wrapper for existing backend middleware
 const admin = {
   get apps() {
     return getApps();
@@ -27,14 +26,28 @@ function getFirebaseAdmin() {
   initAttempted = true;
 
   try {
-    const projectId = process.env.FIREBASE_PROJECT_ID;
-    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
 
-    if (!projectId || !clientEmail || !privateKey ||
-        !privateKey.includes('-----BEGIN PRIVATE KEY-----') ||
-        !privateKey.includes('-----END PRIVATE KEY-----')) {
-      throw new Error('Firebase credentials are missing or invalid.');
+    let privateKey = process.env.FIREBASE_PRIVATE_KEY;
+
+    if (privateKey) {
+      privateKey = privateKey
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/\\\\n/g, '\n')
+        .replace(/\\n/g, '\n');
+    }
+
+    if (!projectId || !clientEmail || !privateKey) {
+      throw new Error('Firebase environment variables are missing.');
+    }
+
+    if (
+      !privateKey.includes('-----BEGIN PRIVATE KEY-----') ||
+      !privateKey.includes('-----END PRIVATE KEY-----')
+    ) {
+      throw new Error('Firebase private key has an invalid PEM format.');
     }
 
     firebaseApp = initializeApp({
@@ -45,13 +58,17 @@ function getFirebaseAdmin() {
       }),
     });
 
-    console.log('✅ Firebase Admin SDK initialized successfully!');
+    console.log('Firebase Admin SDK initialized successfully!');
     return admin;
 
   } catch (error) {
-    console.error('❌ Firebase initialization failed:', error.message);
+    console.error(
+      'Firebase initialization failed:',
+      error.message
+    );
     return null;
   }
 }
 
 module.exports = { getFirebaseAdmin };
+

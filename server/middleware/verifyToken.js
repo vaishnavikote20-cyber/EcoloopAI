@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { getFirebaseAdmin } = require('../config/firebaseAdmin');
@@ -6,8 +7,8 @@ const { readStore } = require('../utils/localStore');
 /**
  * verifyToken Middleware
  *
- * Verifies real Firebase ID Tokens using the Firebase Admin SDK
- * and attaches the authenticated user + MongoDB role/status to req.user.
+ * Verifies Firebase ID Tokens and attaches
+ * authenticated user + role/status to req.user.
  */
 const verifyToken = async (req, res, next) => {
   try {
@@ -16,11 +17,12 @@ const verifyToken = async (req, res, next) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({
         success: false,
-        message: 'Authentication required. Please log in to perform this action.',
+        message: 'Authentication required. Please log in.',
       });
     }
 
-    const token = authHeader.split('Bearer ')[1]?.trim();
+    const token = authHeader.substring(7).trim();
+
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -29,6 +31,7 @@ const verifyToken = async (req, res, next) => {
     }
 
     const admin = getFirebaseAdmin();
+
     if (!admin) {
       return res.status(503).json({
         success: false,
@@ -36,38 +39,57 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
+    // Verify Firebase ID token
     const decoded = await admin.auth().verifyIdToken(token);
 
     let role = 'student';
     let status = 'active';
-    let name = decoded.name || decoded.email?.split('@')[0] || 'Student';
+    let name =
+      decoded.name ||
+      decoded.email?.split('@')[0] ||
+      'Student';
 
     const adminEmails = (process.env.ADMIN_EMAILS || '')
       .split(',')
-      .map((e) => e.trim().toLowerCase())
+      .map((email) => email.trim().toLowerCase())
       .filter(Boolean);
 
+    // Get user details from MongoDB or local storage
     if (mongoose.connection.readyState === 1) {
-      const dbUser = await User.findOne({ firebaseUID: decoded.uid }).lean();
+      const dbUser = await User.findOne({
+        firebaseUID: decoded.uid,
+      }).lean();
+
       if (dbUser) {
         role = dbUser.role || 'student';
         status = dbUser.status || 'active';
         name = dbUser.name || name;
-      } else if (decoded.email && adminEmails.includes(decoded.email.toLowerCase())) {
+      } else if (
+        decoded.email &&
+        adminEmails.includes(decoded.email.toLowerCase())
+      ) {
         role = 'admin';
       }
     } else {
       const store = readStore();
-      const localUser = store.users.find((u) => u.firebaseUID === decoded.uid);
+
+      const localUser = store.users.find(
+        (user) => user.firebaseUID === decoded.uid
+      );
+
       if (localUser) {
         role = localUser.role || 'student';
         status = localUser.status || 'active';
         name = localUser.name || name;
-      } else if (decoded.email && adminEmails.includes(decoded.email.toLowerCase())) {
+      } else if (
+        decoded.email &&
+        adminEmails.includes(decoded.email.toLowerCase())
+      ) {
         role = 'admin';
       }
     }
 
+    // Check suspended account
     if (status === 'suspended') {
       return res.status(403).json({
         success: false,
@@ -75,6 +97,7 @@ const verifyToken = async (req, res, next) => {
       });
     }
 
+    // Attach authenticated user
     req.user = {
       uid: decoded.uid,
       email: decoded.email || '',
@@ -85,8 +108,14 @@ const verifyToken = async (req, res, next) => {
     };
 
     return next();
+
   } catch (error) {
-    console.error('verifyToken error:', error.message);
+    // Diagnostic logging - never log the actual token
+    console.error('verifyToken error:', {
+      code: error.code || 'UNKNOWN_ERROR',
+      message: error.message || 'Unknown authentication error',
+    });
+
     return res.status(401).json({
       success: false,
       message: 'Invalid or expired session token. Please sign in again.',
@@ -103,10 +132,14 @@ const requireAdmin = (req, res, next) => {
   if (req.user?.role === 'admin') {
     return next();
   }
+
   return res.status(403).json({
     success: false,
     message: 'Access denied. Administrator privileges required.',
   });
 };
 
-module.exports = { verifyToken, requireAdmin };
+module.exports = {
+  verifyToken,
+  requireAdmin,
+};

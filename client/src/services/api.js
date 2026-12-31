@@ -5,11 +5,28 @@
 import axios from 'axios';
 import { auth } from '../firebase';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const isProdBrowser =
+  typeof window !== 'undefined' &&
+  !['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+const BASE_URL = rawBaseUrl || (isProdBrowser ? '' : 'http://localhost:5000');
+
+if (isProdBrowser && !rawBaseUrl) {
+  console.error(
+    'Ecoloop AI config error: VITE_API_BASE_URL is not set in this production deployment. ' +
+      'Set VITE_API_BASE_URL in your Vercel environment variables to your deployed backend URL.'
+  );
+} else if (isProdBrowser && /^http:\/\/(localhost|127\.0\.0\.1)/i.test(rawBaseUrl)) {
+  console.error(
+    `Ecoloop AI config error: VITE_API_BASE_URL is pointing to "${rawBaseUrl}" in production. ` +
+      'Update it to your deployed HTTPS backend URL.'
+  );
+}
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 20000,
+  timeout: 25000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -38,12 +55,30 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message =
-      error.response?.data?.message ||
-      error.message ||
-      'An unexpected error occurred.';
+    let message = error.response?.data?.message;
+
+    if (!message) {
+      if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')) {
+        message = 'The server took too long to respond. Please try again in a moment.';
+      } else if (!error.response) {
+        if (isProdBrowser && (!rawBaseUrl || /^http:\/\/(localhost|127\.0\.0\.1)/i.test(rawBaseUrl))) {
+          message =
+            'Backend API URL is not configured for this deployment. Please check VITE_API_BASE_URL in Vercel.';
+        } else {
+          message =
+            'Unable to reach the Ecoloop AI server. Please check your internet connection or try again shortly.';
+        }
+      } else {
+        message = error.message || 'An unexpected error occurred.';
+      }
+    }
+
     console.error(`API Error [${error.response?.status || 'NET'}]:`, message);
-    return Promise.reject({ message, status: error.response?.status });
+    return Promise.reject({
+      message,
+      status: error.response?.status,
+      isNetworkError: !error.response,
+    });
   }
 );
 

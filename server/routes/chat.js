@@ -141,16 +141,28 @@ Your responsibilities:
 LIVE MARKETPLACE CATALOG (${availableItems.length} available items):
 ${catalogContext}`;
 
-    const contents = [
-      ...history.slice(-6).map((m) => ({
+    const safeHistory = (Array.isArray(history) ? history : [])
+      .filter((m) => m && typeof m.text === 'string' && m.text.trim())
+      .slice(-6)
+      .map((m) => ({
         role: m.from === 'user' ? 'user' : 'model',
-        parts: [{ text: String(m.text || '').slice(0, 500) }],
-      })),
+        parts: [{ text: String(m.text).trim().slice(0, 500) }],
+      }));
+
+    // Gemini generateContent requires the first turn in contents to have role 'user'
+    while (safeHistory.length > 0 && safeHistory[0].role !== 'user') {
+      safeHistory.shift();
+    }
+
+    const contents = [
+      ...safeHistory,
       { role: 'user', parts: [{ text: userMessage }] },
     ];
 
+    const geminiModel = (process.env.GEMINI_MODEL || 'gemini-3.6-flash').trim();
+
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,7 +175,11 @@ ${catalogContext}`;
     );
 
     if (!response.ok) {
-      console.warn('Gemini API returned non-OK status:', response.status);
+      const errorText = await response.text().catch(() => '');
+      console.warn(
+        `Gemini API (${geminiModel}) returned HTTP ${response.status}:`,
+        errorText.slice(0, 300)
+      );
       const reply = buildFallbackReply(userMessage, availableItems, recommendedItems);
       return res.json({
         success: true,

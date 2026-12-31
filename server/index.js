@@ -34,18 +34,31 @@ const app = express();
 // ══════════════════════════════════════
 
 // CORS — allow requests from configured frontend origins (supports comma-separated list)
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+const defaultProductionOrigins = [
+  'https://www.ecoloopai.in',
+  'https://ecoloopai.in',
+];
+
+const configuredOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set([...configuredOrigins, ...defaultProductionOrigins]));
 
 app.use(cors({
   origin: (origin, callback) => {
+    const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : '';
     const isLocalDevOrigin =
       process.env.NODE_ENV !== 'production' &&
-      origin &&
-      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
-    if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin) || isLocalDevOrigin) {
+      normalizedOrigin &&
+      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(normalizedOrigin);
+    if (
+      !normalizedOrigin ||
+      allowedOrigins.includes('*') ||
+      allowedOrigins.includes(normalizedOrigin) ||
+      isLocalDevOrigin
+    ) {
       return callback(null, true);
     }
     return callback(new Error(`CORS blocked for origin: ${origin}`));

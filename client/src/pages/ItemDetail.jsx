@@ -15,15 +15,17 @@ const TYPE_BADGE = {
 export default function ItemDetail() {
   const { id } = useParams();
   const { user } = useAuth();
-  const { sendPurchaseRequest } = useApp();
+  const { sendPurchaseRequest, orders } = useApp();
   const navigate = useNavigate();
 
   const [item,          setItem]          = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [error,         setError]         = useState('');
+  const [isSampleItem,  setIsSampleItem]  = useState(false);
   const [purchased,     setPurchased]     = useState(false);
   const [requestNote,   setRequestNote]   = useState('');
   const [requestError,  setRequestError]  = useState('');
+  const [requestSuccess, setRequestSuccess] = useState('');
   const [requesting,    setRequesting]    = useState(false);
 
   // Report Modal State
@@ -36,6 +38,8 @@ export default function ItemDetail() {
   useEffect(() => {
     setPurchased(false);
     setRequestError('');
+    setRequestSuccess('');
+    setIsSampleItem(false);
     const fetchItem = async () => {
       setLoading(true);
       setError('');
@@ -45,13 +49,21 @@ export default function ItemDetail() {
           setItem(res.data.data);
         } else {
           const fallback = SAMPLE_ITEMS.find((i) => String(i._id) === String(id));
-          if (fallback) setItem(fallback);
-          else setError('Item not found or has been removed.');
+          if (fallback) {
+            setItem(fallback);
+            setIsSampleItem(true);
+          } else {
+            setError('Item not found or has been removed.');
+          }
         }
       } catch (err) {
         const fallback = SAMPLE_ITEMS.find((i) => String(i._id) === String(id));
-        if (fallback) setItem(fallback);
-        else setError(err.message || 'Item not found or has been removed.');
+        if (fallback) {
+          setItem(fallback);
+          setIsSampleItem(true);
+        } else {
+          setError(err.message || 'Item not found or has been removed.');
+        }
       } finally {
         setLoading(false);
       }
@@ -110,6 +122,14 @@ export default function ItemDetail() {
 
   const badge  = TYPE_BADGE[item.listingType] || TYPE_BADGE.sell;
   const isFree = item.listingType === 'donate' || item.price === 0;
+  const hasActiveRequest = Boolean(
+    user &&
+      orders?.some(
+        (o) =>
+          String(o.itemId) === String(item._id) &&
+          (o.status === 'requested' || o.status === 'accepted')
+      )
+  );
 
   return (
     <main style={{ paddingTop: '90px', minHeight: '100vh', background: 'var(--clr-bg)' }}>
@@ -206,30 +226,49 @@ export default function ItemDetail() {
                     {requestError && (
                       <div style={{ color: '#dc2626', fontSize: '0.82rem' }}>⚠️ {requestError}</div>
                     )}
+                    {requestSuccess && (
+                      <div style={{ color: '#15803d', fontSize: '0.82rem' }}>✅ {requestSuccess}</div>
+                    )}
+                    {isSampleItem && (
+                      <div style={{ color: '#b45309', fontSize: '0.82rem' }}>
+                        ⚠️ This preview listing is unavailable because the live server could not be reached. Please refresh once the backend is connected.
+                      </div>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary"
                       style={{ width: '100%', justifyContent: 'center' }}
                       id="buy-now-btn"
-                      disabled={purchased || requesting || item.status !== 'available'}
+                      disabled={purchased || hasActiveRequest || requesting || isSampleItem || item.status !== 'available'}
                       onClick={async () => {
                         if (!user) {
                           navigate('/login');
                           return;
                         }
+                        if (isSampleItem) {
+                          setRequestError('This preview listing is not connected to the live database.');
+                          return;
+                        }
+                        if (hasActiveRequest) {
+                          setRequestError('You already have an active request for this item. Check your Dashboard for updates.');
+                          return;
+                        }
                         setRequestError('');
+                        setRequestSuccess('');
                         setRequesting(true);
                         try {
                           await sendPurchaseRequest(item, requestNote);
                           setPurchased(true);
+                          setRequestSuccess('Request sent! The seller can now view it in Dashboard → Seller Requests.');
+                          setRequestNote('');
                         } catch (err) {
-                          setRequestError(err.message || 'Could not send request.');
+                          setRequestError(err.message || 'Could not send request. Please try again.');
                         } finally {
                           setRequesting(false);
                         }
                       }}
                     >
-                      {purchased ? (
+                      {purchased || hasActiveRequest ? (
                         <>
                           <CheckCircle size={16} /> Request Sent to Seller!
                         </>

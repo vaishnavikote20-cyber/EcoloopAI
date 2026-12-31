@@ -310,7 +310,7 @@ export default function Home() {
                   <Award size={16} /> PROJECT GUIDE
                 </div>
                 <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--clr-text)' }}>
-                  Prof. John Wesely
+                  Prof. John Wesley
                 </div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--clr-text-muted)', marginTop: 4 }}>
                   Department of Computer Science and Engineering

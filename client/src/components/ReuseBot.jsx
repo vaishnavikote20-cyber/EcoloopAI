@@ -41,6 +41,7 @@ export default function ReuseBot({ embedded = false, fullPage = false }) {
         ...prev,
         {
           from: 'bot',
+          isError: true,
           text: err.message || 'Ask Eco Chat is temporarily unavailable. You can browse all live listings on the Browse page.',
         },
       ]);
@@ -86,8 +87,9 @@ export default function ReuseBot({ embedded = false, fullPage = false }) {
         {chat.map((msg, idx) => (
           <div key={idx} style={{
             alignSelf: msg.from === 'user' ? 'flex-end' : 'flex-start',
-            background: msg.from === 'user' ? '#fbbf24' : '#1c222e',
-            color: msg.from === 'user' ? '#0b0e14' : '#e2e8f0',
+            background: msg.from === 'user' ? '#fbbf24' : msg.isError ? 'rgba(239, 68, 68, 0.14)' : '#1c222e',
+            border: msg.isError ? '1px solid rgba(239, 68, 68, 0.45)' : 'none',
+            color: msg.from === 'user' ? '#0b0e14' : msg.isError ? '#fecaca' : '#e2e8f0',
             padding: '10px 14px',
             borderRadius: 12,
             fontSize: '0.86rem',

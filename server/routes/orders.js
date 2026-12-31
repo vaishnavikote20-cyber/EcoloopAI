@@ -14,15 +14,26 @@ const isDbActive = () => mongoose.connection.readyState === 1;
 router.post('/', verifyToken, async (req, res) => {
   try {
     const { itemId, note = '', meetupLocation = 'Campus Student Center' } = req.body;
-    if (!itemId) {
+    if (!itemId || typeof itemId !== 'string' || !itemId.trim()) {
       return res.status(400).json({ success: false, message: 'Valid itemId is required.' });
     }
+    const cleanItemId = itemId.trim();
 
-    if (isDbActive() && mongoose.isValidObjectId(itemId)) {
-      const item = await Item.findById(itemId);
+    if (isDbActive()) {
+      if (!mongoose.isValidObjectId(cleanItemId)) {
+        return res.status(404).json({
+          success: false,
+          message: 'This item is not an active database listing and cannot be requested.',
+        });
+      }
+
+      const item = await Item.findById(cleanItemId);
       if (!item) return res.status(404).json({ success: false, message: 'Item not found.' });
       if (item.status !== 'available') {
-        return res.status(400).json({ success: false, message: 'This item is no longer available.' });
+        return res.status(400).json({
+          success: false,
+          message: `This item is no longer available (current status: ${item.status}).`,
+        });
       }
       if (item.sellerUID === req.user.uid) {
         return res.status(400).json({ success: false, message: 'You cannot request your own listing.' });
@@ -34,7 +45,10 @@ router.post('/', verifyToken, async (req, res) => {
         status: { $in: ['requested', 'accepted'] },
       });
       if (existingActive) {
-        return res.status(400).json({ success: false, message: 'You already have an active request for this item.' });
+        return res.status(409).json({
+          success: false,
+          message: 'You already have an active request for this item. Check your Dashboard for updates.',
+        });
       }
 
       const order = await Order.create({
@@ -50,8 +64,8 @@ router.post('/', verifyToken, async (req, res) => {
         sellerName: item.sellerName,
         sellerEmail: item.sellerEmail,
         status: 'requested',
-        meetupLocation: meetupLocation.trim() || 'Campus Student Center',
-        note: note.trim(),
+        meetupLocation: String(meetupLocation || '').trim() || 'Campus Student Center',
+        note: String(note || '').trim(),
       });
 
       return res.status(201).json({ success: true, message: 'Request sent to the seller!', data: order });
@@ -59,13 +73,29 @@ router.post('/', verifyToken, async (req, res) => {
 
     // Local persistent fallback
     const store = readStore();
-    const item = store.items.find((i) => String(i._id) === String(itemId));
+    const item = store.items.find((i) => String(i._id) === cleanItemId);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found.' });
     if (item.status !== 'available') {
-      return res.status(400).json({ success: false, message: 'This item is no longer available.' });
+      return res.status(400).json({
+        success: false,
+        message: `This item is no longer available (current status: ${item.status}).`,
+      });
     }
     if (item.sellerUID === req.user.uid) {
       return res.status(400).json({ success: false, message: 'You cannot request your own listing.' });
+    }
+
+    const existingActiveLocal = store.orders.find(
+      (o) =>
+        String(o.itemId) === String(item._id) &&
+        o.buyerUID === req.user.uid &&
+        (o.status === 'requested' || o.status === 'accepted')
+    );
+    if (existingActiveLocal) {
+      return res.status(409).json({
+        success: false,
+        message: 'You already have an active request for this item. Check your Dashboard for updates.',
+      });
     }
 
     const now = new Date().toISOString();
@@ -83,8 +113,8 @@ router.post('/', verifyToken, async (req, res) => {
       sellerName: item.sellerName,
       sellerEmail: item.sellerEmail,
       status: 'requested',
-      meetupLocation: meetupLocation.trim() || 'Campus Student Center',
-      note: note.trim(),
+      meetupLocation: String(meetupLocation || '').trim() || 'Campus Student Center',
+      note: String(note || '').trim(),
       createdAt: now,
       updatedAt: now,
     };
